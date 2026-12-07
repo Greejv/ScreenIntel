@@ -2,6 +2,7 @@
 and the on-screen color picker. Plain tkinter (no ttk), so it looks the same on Windows and macOS.
 """
 
+import os
 import sys
 import time
 import tkinter as tk
@@ -319,6 +320,16 @@ def reveal(path):
         subprocess.Popen(f'explorer /select,"{path}"')  # explorer needs the quotes after the comma
     elif IS_MAC:
         subprocess.Popen(["open", "-R", str(path)])
+
+
+def open_folder(path):
+    """Open a folder in Explorer / Finder."""
+    import subprocess
+
+    if sys.platform == "win32":
+        os.startfile(path)
+    elif IS_MAC:
+        subprocess.Popen(["open", str(path)])
 
 
 def notice(root, title, heading, body, buttons, on_close):

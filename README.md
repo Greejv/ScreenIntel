@@ -178,7 +178,7 @@ Open Settings from the **tray icon** (Windows) or the **menu bar icon** / Dock i
 |:--|:--|
 | **General** | Your **Gemini API key** (click **Show** to check it, or **Get a free key**) and the **Model**. Leave the model on the default unless it stops working. |
 | **Appearance** | The answer's **font** (system font or a few others), **size** (4 to 72) and **color**: pick a swatch, choose **Custom…**, or click **Pick a color from the screen** and then click any pixel on your screen (a magnifier shows exactly which one). On Windows, turn **Dark outline** off to drop the thin dark edge around the text (it helps light text on white pages, so it's on by default). A live preview shows the result, and the page scrolls. |
-| **Background** | Where to find the running app, **Show welcome tour**, **Restart** and **Quit**. |
+| **Background** | Where to find the running app, **Show welcome tour**, **Restart** and **Quit**. **Save screenshots** (on by default) keeps every screenshot sent to Gemini, the newest 200, so you can look at a question again later; **Open screenshots folder** shows them (also in the tray / menu bar menu). |
 | **Shortcuts** | Click the box next to an action and **press the keys** you want, e.g. `Ctrl` + `Alt` + `T`. Use at least one of Ctrl, Shift, Alt/Option or Win/Cmd plus a letter, number, arrow, `=`, `-`, space or F1–F12. `Esc` cancels. Screen Intel refuses system shortcuts (like `Ctrl` + `C`, `Win` + `D` or `Cmd` + `Space`), shortcuts used twice, and on Windows any shortcut another app already owns. **Reset to defaults** restores the defaults. Your shortcuts are paused while Settings is open. |
 
 Click **Save** and the changes apply immediately, no restart needed.
@@ -261,6 +261,8 @@ That's normal. The single `.exe` unpacks itself on each launch.
 | Windows | `%APPDATA%\ScreenIntel\.env` |
 | macOS | `~/Library/Application Support/ScreenIntel/.env` |
 
+Saved screenshots go into a `Screenshots` folder next to it (`%APPDATA%\ScreenIntel\Screenshots`, `~/Library/Application Support/ScreenIntel/Screenshots`), named by date and time, e.g. `ScreenIntel 2026-12-07 13.05.12.345.png`. Only the newest 200 are kept.
+
 Your **API key** is not in this file: it's stored in **Windows Credential Manager** (entry `ScreenIntel`) or the **macOS Keychain** (item `ScreenIntel`), encrypted by your system and readable only when you're signed in. Older versions kept it in the file; the first start of v1.7.0 moves it over and blanks it in the file. On macOS the settings file is readable only by your user. If no credential store is available, the key stays in the settings file.
 
 The Settings window writes this file. You can also put a `.env` file next to the app; anything the Settings window saved takes priority over it, and environment variables beat both. Available settings:
@@ -273,6 +275,7 @@ FONT_FAMILY=Georgia                  # optional, empty = system font
 TEXT_COLOR=#ffffff                   # optional, answer color
 TEXT_OUTLINE=1                       # optional, 0 = no dark edge around the text (Windows)
 ONBOARDED=1                          # set after the welcome tour; remove it to see the tour again
+SAVE_SCREENSHOTS=1                   # optional, 0 = don't keep the screenshots
 ```
 </details>
 
@@ -281,11 +284,11 @@ ONBOARDED=1                          # set after the welcome tour; remove it to 
 
 Screen Intel installs nothing. It runs no services, adds no startup entries or registry keys, and nothing of it keeps running after you turn it off (`Ctrl` + `Shift` + `X` / `⌃` + `⌥` + `X`, tray or menu bar → Quit, or `Cmd` + `Q`).
 
-It keeps only two things: your API key in the credential store and the settings file from the table above (on macOS, macOS itself also keeps the app's permissions and some window state). While it runs on Windows, the `.exe` unpacks itself into a temporary `_MEI...` folder in `%TEMP%`, which is deleted automatically when the app turns off. It's only left behind if the app is force-killed (e.g. from Task Manager).
+It keeps only your API key in the credential store, the settings file from the table above and the saved screenshots next to it (turn **Save screenshots** off in Settings → Background to keep none) (on macOS, macOS itself also keeps the app's permissions and some window state). While it runs on Windows, the `.exe` unpacks itself into a temporary `_MEI...` folder in `%TEMP%`, which is deleted automatically when the app turns off. It's only left behind if the app is force-killed (e.g. from Task Manager).
 
 Every build is checked automatically: the app must start, turn itself off, exit cleanly and leave no temporary files.
 
-**To uninstall:** open **Settings → Background → Uninstall Screen Intel…**. It deletes your API key, your settings folder and, on macOS, the app's preferences, saved window state and its Screen Recording / Accessibility / Input Monitoring permissions. Then it shows you where `ScreenIntel.exe` (or `ScreenIntel.app`) is so you can delete it. If you put a `.env` file next to the app yourself, delete that too.
+**To uninstall:** open **Settings → Background → Uninstall Screen Intel…**. It deletes your API key, your settings folder with the saved screenshots and, on macOS, the app's preferences, saved window state and its Screen Recording / Accessibility / Input Monitoring permissions. Then it shows you where `ScreenIntel.exe` (or `ScreenIntel.app`) is so you can delete it. If you put a `.env` file next to the app yourself, delete that too.
 </details>
 
 <details>

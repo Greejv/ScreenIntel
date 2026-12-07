@@ -29,7 +29,7 @@ Screen Intel is a few small modules wired together by `main.py`.
 1. User presses `Ctrl+Shift+Q`. The hotkey thread puts `("capture", None)` on `App.events`.
 2. `_poll` on the tk thread calls `_capture`. It ignores the press if a request is already running (`busy`), otherwise it hides the overlay text and waits `HIDE_DELAY_MS` so the old answer isn't in the screenshot.
 3. `_grab_and_ask` takes the screenshot, shows `...`, and starts a worker thread.
-4. The worker calls `Answerer.answer` and puts `("answer", text)` on the queue. Errors become `"Error: ..."` text.
+4. The worker calls `Answerer.answer` and puts `("answer", text)` on the queue. Errors become `"Error: ..."` text. Then, if "Save screenshots" is on, it saves the image with `settings.save_screenshot` (PNG in `settings.screenshots_dir()`, next to the settings file; only the newest `KEEP_SCREENSHOTS` are kept).
 5. `_poll` shows the text and clears `busy`.
 
 ## Threading rules
@@ -40,13 +40,13 @@ Screen Intel is a few small modules wired together by `main.py`.
 
 ## Shutdown
 
-`App.quit` stops the shortcuts and tray icon and destroys the tk root. `main()` then joins any non-daemon threads for up to 2 s and calls `os._exit(0)`, so nothing can keep the process alive after the user turns it off. The app creates no services, startup entries or files other than the settings file and the API key's entry in the credential store. `settings.uninstall()` (Settings → Background → Uninstall) removes both, plus what macOS keeps for the app (preferences, saved window state, privacy permissions via `tccutil reset`), and then `App.uninstall` shows the user where the .exe / .app is so they can delete it.
+`App.quit` stops the shortcuts and tray icon and destroys the tk root. `main()` then joins any non-daemon threads for up to 2 s and calls `os._exit(0)`, so nothing can keep the process alive after the user turns it off. The app creates no services, startup entries or files other than the settings file, the saved screenshots next to it and the API key's entry in the credential store. `settings.uninstall()` (Settings → Background → Uninstall) removes all of them, plus what macOS keeps for the app (preferences, saved window state, privacy permissions via `tccutil reset`), and then `App.uninstall` shows the user where the .exe / .app is so they can delete it.
 
 ## Configuration
 
 `settings.load()` merges, highest priority first:
 
-1. Environment variables `GEMINI_API_KEY` / `GOOGLE_API_KEY`, `GEMINI_MODEL`, `FONT_SIZE`, `FONT_FAMILY`, `TEXT_COLOR`, `TEXT_OUTLINE`, `ONBOARDED`
+1. Environment variables `GEMINI_API_KEY` / `GOOGLE_API_KEY`, `GEMINI_MODEL`, `FONT_SIZE`, `FONT_FAMILY`, `TEXT_COLOR`, `TEXT_OUTLINE`, `ONBOARDED`, `SAVE_SCREENSHOTS`
 2. The API key from the OS credential store via `keyring` (Windows Credential Manager / macOS Keychain, service `ScreenIntel`). `save()` writes the key there and leaves it blank in the file; `load()` moves a key left in the file by an older version into the store. Without a store the key stays in the file. On macOS the settings folder and file are chmod 700 / 600.
 3. Per-user file written by the Settings window: `%APPDATA%\ScreenIntel\.env` or `~/Library/Application Support/ScreenIntel/.env`
 4. `.env` next to the executable (or next to `main.py` when run from source)
