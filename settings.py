@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tkinter as tk
+from datetime import datetime
 from pathlib import Path
 
 from dotenv import dotenv_values, set_key
@@ -24,6 +25,7 @@ PLACEHOLDER_KEY = "paste_your_key_here"
 KEYRING_SERVICE, KEYRING_USER = "ScreenIntel", "gemini_api_key"
 BUNDLE_ID = "io.github.greejv.screenintel"  # macOS app id, set by the build
 KEY_URL = "https://aistudio.google.com/apikey"
+KEEP_SCREENSHOTS = 200  # saved screenshots beyond this many are deleted, oldest first
 # Swatches offered for the answer color (besides picking one from the screen).
 COLORS = ("#ffffff", "#ffd60a", "#32d74b", "#64d2ff", "#bf5af2", "#ff6482", "#ff9f0a", "#9a9a9a", "#111111")
 
@@ -56,7 +58,7 @@ _DEFAULTS = MAC_DEFAULTS if IS_MAC else WINDOWS_DEFAULTS
 ACTIONS = {action: (_DEFAULTS[action], label) for action, label in ACTION_LABELS.items()}
 _ENV_NAMES = (
     "GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL", "FONT_SIZE", "FONT_FAMILY", "TEXT_COLOR",
-    "TEXT_OUTLINE", "ONBOARDED",
+    "TEXT_OUTLINE", "ONBOARDED", "SAVE_SCREENSHOTS",
 ) + tuple(f"SHORTCUT_{a.upper()}" for a in ACTIONS)
 _MOD_ALIASES = {"control": "ctrl", "option": "alt", "cmd": "win", "command": "win"}
 _MAC_SYMBOLS = {"ctrl": "⌃", "alt": "⌥", "shift": "⇧", "win": "⌘", "up": "↑", "down": "↓", "left": "←",
@@ -123,6 +125,34 @@ def user_config_file():
     else:
         base = Path(os.getenv("APPDATA") or Path.home())
     return base / "ScreenIntel" / ".env"
+
+
+def screenshots_dir():
+    """Where screenshots are saved when "Save screenshots" is on: next to the settings file."""
+    return user_config_file().parent / "Screenshots"
+
+
+def _screenshot_files(folder):
+    """Screenshots this app saved (named by save_screenshot), oldest first. Other files are left alone."""
+    if not folder.is_dir():
+        return []
+    return sorted(p for p in folder.glob("ScreenIntel *.png") if p.is_file())
+
+
+def save_screenshot(image, keep=KEEP_SCREENSHOTS, now=None):
+    """Save the screenshot as a PNG named by date and time, then delete the oldest beyond `keep`."""
+    folder = screenshots_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    if sys.platform != "win32":
+        os.chmod(folder.parent, 0o700)  # screenshots can be private: only this user may open them
+        os.chmod(folder, 0o700)
+    stamp = (now or datetime.now()).strftime("%Y-%m-%d %H.%M.%S.%f")[:-3]  # sorts by time; no ":" on Windows
+    path = folder / f"ScreenIntel {stamp}.png"
+    image.save(path, "PNG")
+    files = _screenshot_files(folder)
+    for old in files[:max(0, len(files) - keep)]:
+        old.unlink(missing_ok=True)
+    return path
 
 
 def _keyring():
@@ -199,6 +229,15 @@ def uninstall():
     if path.is_file():
         path.unlink()
         removed.append(f"Your settings: {path}")
+    shots = _screenshot_files(screenshots_dir())
+    for shot in shots:
+        shot.unlink(missing_ok=True)
+    if shots:
+        removed.append(f"{len(shots)} saved screenshot{'s' * (len(shots) != 1)}")
+    try:
+        screenshots_dir().rmdir()  # only if empty: never delete files we didn't create
+    except OSError:
+        pass
     try:
         path.parent.rmdir()  # only if empty: never delete files we didn't create
     except OSError:
@@ -263,6 +302,7 @@ def load():
         "text_outline": values.get("TEXT_OUTLINE", "1") != "0",
         "shortcuts": shortcuts,
         "onboarded": values.get("ONBOARDED") == "1",
+        "save_screenshots": values.get("SAVE_SCREENSHOTS", "1") != "0",
     }
 
 
@@ -280,6 +320,7 @@ def save(settings):
     set_key(str(path), "TEXT_COLOR", settings["text_color"])
     set_key(str(path), "TEXT_OUTLINE", "1" if settings["text_outline"] else "0")
     set_key(str(path), "ONBOARDED", "1" if settings["onboarded"] else "")
+    set_key(str(path), "SAVE_SCREENSHOTS", "1" if settings["save_screenshots"] else "0")
     for action, combo in settings["shortcuts"].items():
         set_key(str(path), f"SHORTCUT_{action.upper()}", combo)
 
@@ -316,6 +357,7 @@ class SettingsWindow:
         self.font_family = current["font_family"]
         self.color = current["text_color"]
         self.outline = current["text_outline"]
+        self.save_shots = current["save_screenshots"]
         self.shortcuts = {}
 
         self._build_sidebar()
@@ -515,7 +557,7 @@ class SettingsWindow:
         return page
 
     def _page_background(self):
-        page = self._page("Background", "Screen Intel runs quietly until you press a shortcut.")
+        page = self._page("Background", "Screen Intel runs quietly until you press a shortcut.", scroll=True)
         box = ui.card(page)
         box.pack(fill="x")
         c = box.inner
@@ -537,15 +579,37 @@ class SettingsWindow:
         box = ui.card(page)
         box.pack(fill="x", pady=(14, 0))
         c = box.inner
+        row = tk.Frame(c, bg=ui.CARD)
+        row.pack(fill="x")
+        ui.Switch(row, self.save_shots, self._set_save_shots).pack(side="right")
+        ui.label(row, "Save screenshots", 11, weight="bold").pack(anchor="w")
+        text = (
+            f"Keeps every screenshot sent to Gemini, the newest {KEEP_SCREENSHOTS}, so you can look at a "
+            f"question again later. They're saved only on this computer:\n{screenshots_dir()}"
+        )
+        ui.label(c, text, 10, ui.MUTED, wraplength=470).pack(anchor="w", pady=(4, 12))
+        ui.Button(c, "Open screenshots folder", self._open_screenshots, "secondary").pack(anchor="w")
+
+        box = ui.card(page)
+        box.pack(fill="x", pady=(14, 0))
+        c = box.inner
         ui.label(c, "Leaves nothing behind", 11, weight="bold").pack(anchor="w")
         store = "Keychain" if IS_MAC else "Windows Credential Manager"
         text = (
             "No services, startup entries or background helpers. When you turn it off it is gone. "
-            f"It keeps only your API key (in the {store}) and your settings:\n{user_config_file()}"
+            f"It keeps only your API key (in the {store}), your settings and your "
+            f"saved screenshots:\n{user_config_file().parent}"
         )
         ui.label(c, text, 10, ui.MUTED, wraplength=470).pack(anchor="w", pady=(4, 12))
         ui.Button(c, "Uninstall Screen Intel…", self._uninstall, "danger").pack(anchor="w")
         return page
+
+    def _set_save_shots(self, on):
+        self.save_shots = on
+
+    def _open_screenshots(self):
+        screenshots_dir().mkdir(parents=True, exist_ok=True)
+        ui.open_folder(screenshots_dir())
 
     def _uninstall(self):
         from tkinter import messagebox
@@ -553,8 +617,9 @@ class SettingsWindow:
         app = "ScreenIntel.app" if IS_MAC else "ScreenIntel.exe"
         sure = messagebox.askyesno(
             "Uninstall Screen Intel?",
-            "This deletes your API key, your settings and everything else Screen Intel saved on this "
-            f"computer, then turns the app off. You delete {app} yourself afterwards.\n\n"
+            "This deletes your API key, your settings, your saved screenshots and everything else "
+            "Screen Intel saved on this computer, then turns the app off. "
+            f"You delete {app} yourself afterwards.\n\n"
             "This can't be undone.",
             icon="warning", default="no", parent=self.win,
         )
@@ -681,6 +746,7 @@ class SettingsWindow:
             font_family=self.font_family,
             text_color=self.color,
             text_outline=self.outline,
+            save_screenshots=self.save_shots,
             shortcuts=self._current_shortcuts(),
         ))
         self.close()

@@ -85,6 +85,7 @@ def test_settings_roundtrip(tmp_path, monkeypatch):
     fresh = {
         "api_key": None, "model": settings.DEFAULT_MODEL, "font_size": 14, "font_family": "",
         "text_color": "#ffffff", "text_outline": True, "shortcuts": defaults, "onboarded": False,
+        "save_screenshots": True,
     }
     assert settings.load() == fresh
 
@@ -95,7 +96,7 @@ def test_settings_roundtrip(tmp_path, monkeypatch):
 
     custom = dict(defaults, capture="alt+f2")
     saved = dict(fresh, api_key="abc", model="m", font_size=9, font_family="Georgia", text_color="#ffd60a",
-                 text_outline=False, shortcuts=custom, onboarded=True)
+                 text_outline=False, shortcuts=custom, onboarded=True, save_screenshots=False)
     settings.save(saved)
     assert settings.load() == saved
 
@@ -262,8 +263,11 @@ def test_key_lives_in_credential_store_and_uninstall_removes_everything(tmp_path
     if sys.platform != "win32":
         assert config.stat().st_mode & 0o077 == 0  # only the user can read it
 
+    shot = settings.save_screenshot(Image.new("RGB", (4, 4)))
+    assert shot.parent == config.parent / "Screenshots"
     removed = settings.uninstall()
     assert not config.exists() and not config.parent.exists()
+    assert any("screenshot" in item for item in removed)
     assert fake.store == {}
     assert len(removed) >= 2
     assert settings.load()["api_key"] is None
@@ -277,3 +281,25 @@ def test_outline_off_uses_a_background_next_to_the_text_color(monkeypatch):
     assert overlay.key_color("#ffffff", outline=False) == "#fefefe"
     assert overlay.key_color("#000000", outline=False) == "#010101"
     assert overlay.key_color("#ffd60a", outline=False) not in ("#ffd60a", overlay.KEY_COLOR)
+
+
+def test_screenshots_are_saved_by_time_and_capped(tmp_path, monkeypatch):
+    from datetime import datetime, timedelta
+
+    import settings
+
+    monkeypatch.setattr(settings, "user_config_file", lambda: tmp_path / "user" / ".env")
+    folder = settings.screenshots_dir()
+    folder.mkdir(parents=True)
+    (folder / "mine.png").write_bytes(b"not ours")  # files the app didn't make are never touched
+    start = datetime(2026, 12, 7, 9, 30)
+    image = Image.new("RGB", (8, 8), "red")
+    paths = [settings.save_screenshot(image, keep=3, now=start + timedelta(seconds=i)) for i in range(5)]
+    assert paths[0].name == "ScreenIntel 2026-12-07 09.30.00.000.png"
+    left = sorted(p.name for p in folder.iterdir())
+    assert left == sorted(["mine.png"] + [p.name for p in paths[2:]])  # the oldest two are gone
+    assert Image.open(paths[-1]).size == (8, 8)
+    if sys.platform != "win32":
+        assert folder.stat().st_mode & 0o077 == 0
+    settings.uninstall()
+    assert (folder / "mine.png").exists()  # uninstall leaves the folder because of the user's file

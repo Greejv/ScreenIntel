@@ -30,7 +30,8 @@ KEEP_ON_TOP_MS = 250  # the taskbar and other topmost windows can cover the over
 
 # Menu of the tray icon (Windows) and menu bar icon (macOS): (title, event), None = separator.
 MENU = (
-    ("Show / hide answer", "toggle"), ("Settings…", "settings"), ("Welcome tour", "welcome"), None,
+    ("Show / hide answer", "toggle"), ("Settings…", "settings"), ("Open screenshots folder", "screenshots"),
+    ("Welcome tour", "welcome"), None,
     ("Restart", "restart"), ("Quit Screen Intel", "quit"),
 )
 
@@ -214,6 +215,9 @@ class App:
             self.open_settings()
         elif name == "welcome":
             self.open_welcome()
+        elif name == "screenshots":
+            settings.screenshots_dir().mkdir(parents=True, exist_ok=True)
+            ui.open_folder(settings.screenshots_dir())
 
     def open_welcome(self):
         if self.welcome_window and self.welcome_window.win.winfo_exists():
@@ -304,6 +308,11 @@ class App:
         except Exception as e:
             text = f"Error: {str(e)[:120]}"
         self.events.put(("answer", text))
+        if self.settings["save_screenshots"]:  # after the answer, so saving never slows it down
+            try:
+                settings.save_screenshot(image)
+            except Exception as e:  # e.g. disk full: say so, but keep the answer readable
+                self.events.put(("answer", f"{text}  (screenshot not saved: {str(e)[:60]})"))
 
     def _on_tk_error(self, exc_type, exc, tb):
         self.busy = False
